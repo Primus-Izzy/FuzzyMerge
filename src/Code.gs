@@ -15,7 +15,7 @@ function onInstall(e) {
  */
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createAddonMenu('FuzzyMerge')
+    .createAddonMenu()
     .addItem('Open FuzzyMerge', 'openSidebar')
     .addItem('Help', 'showHelp')
     .addToUi();
@@ -132,7 +132,8 @@ function performFuzzyMatch(config) {
       targetSheet,
       targetColumn,
       threshold = 70,
-      maxResults = 500
+      maxResults = 500,
+      algorithm = FUZZY_DEFAULT_ALGORITHM
     } = config;
 
     // Get source and target data
@@ -150,7 +151,7 @@ function performFuzzyMatch(config) {
       let bestScore = 0;
 
       targetData.forEach(targetItem => {
-        const score = calculateSimilarity(sourceItem.value, targetItem.value);
+        const score = calculateSimilarity(sourceItem.value, targetItem.value, algorithm);
 
         if (score > bestScore && score >= threshold) {
           bestScore = score;
@@ -183,6 +184,8 @@ function performFuzzyMatch(config) {
     return {
       success: true,
       matches: matches,
+      algorithm: algorithm,
+      threshold: threshold,
       totalSourceRows: sourceData.length,
       matchedRows: matches.filter(m => m.accepted).length
     };
@@ -196,49 +199,12 @@ function performFuzzyMatch(config) {
 }
 
 /**
- * Calculates similarity between two strings using a simple algorithm
- * This is a basic implementation - in production, you might want to use more sophisticated algorithms
+ * Similarity between two values, 0-100, using the algorithm the user picked.
+ * The metrics themselves live in Algorithms.gs; this is the entry point the
+ * matcher and the sidebar both call.
  */
-function calculateSimilarity(str1, str2) {
-  if (!str1 || !str2) return 0;
-
-  const s1 = str1.toLowerCase().trim();
-  const s2 = str2.toLowerCase().trim();
-
-  if (s1 === s2) return 100;
-
-  // Calculate Levenshtein distance
-  const matrix = [];
-  const len1 = s1.length;
-  const len2 = s2.length;
-
-  if (len1 === 0) return len2 === 0 ? 100 : 0;
-  if (len2 === 0) return 0;
-
-  // Initialize matrix
-  for (let i = 0; i <= len1; i++) {
-    matrix[i] = [i];
-  }
-  for (let j = 0; j <= len2; j++) {
-    matrix[0][j] = j;
-  }
-
-  // Fill matrix
-  for (let i = 1; i <= len1; i++) {
-    for (let j = 1; j <= len2; j++) {
-      const cost = s1.charAt(i - 1) === s2.charAt(j - 1) ? 0 : 1;
-      matrix[i][j] = Math.min(
-        matrix[i - 1][j] + 1,      // deletion
-        matrix[i][j - 1] + 1,      // insertion
-        matrix[i - 1][j - 1] + cost // substitution
-      );
-    }
-  }
-
-  const distance = matrix[len1][len2];
-  const maxLength = Math.max(len1, len2);
-
-  return Math.round(((maxLength - distance) / maxLength) * 100);
+function calculateSimilarity(str1, str2, algorithm) {
+  return Math.round(fuzzyScore_(str1, str2, algorithm || FUZZY_DEFAULT_ALGORITHM));
 }
 
 /**
@@ -247,17 +213,32 @@ function calculateSimilarity(str1, str2) {
 function createResultsSheet(matches, config) {
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-    const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HH-mm-ss');
+    const timestamp = Utilities.formatDate(new Date(), userTimeZone_(), 'yyyy-MM-dd_HH-mm-ss');
     const sheetName = `FuzzyMerge_Results_${timestamp}`;
 
-    // Delete sheet if it already exists
+    // Replacing an existing sheet of the same name destroys it, so it is
+    // confirmed by name and row count first.
     const existingSheet = spreadsheet.getSheetByName(sheetName);
     if (existingSheet) {
+      const confirmation = dataOpsConfirmDestructive_(
+        'Replace results sheet',
+        'A sheet with this name already exists and will be deleted and rebuilt:',
+        [{ name: sheetName, rows: Math.max(0, existingSheet.getLastRow() - 1) }]
+      );
+      if (!confirmation.proceed) {
+        return { success: false, cancelled: true, error: confirmation.message };
+      }
       spreadsheet.deleteSheet(existingSheet);
     }
 
     // Create new results sheet
     const resultsSheet = spreadsheet.insertSheet(sheetName);
+
+    // Undo for a sheet this add-on created is exact: remove the sheet again.
+    const snapshot = dataOpsSaveSnapshot_('Fuzzy match results', [{
+      kind: 'createdSheet',
+      sheetName: sheetName
+    }]);
 
     // Set up headers
     const headers = [
@@ -283,22 +264,24 @@ function createResultsSheet(matches, config) {
         match.accepted ? 'Matched' : 'No match'
       ]);
 
-      resultsSheet.getRange(2, 1, data.length, headers.length).setValues(data);
+      const dataRange = resultsSheet.getRange(2, 1, data.length, headers.length);
+      dataRange.setValues(data);
 
-      // Color code the results
-      const range = resultsSheet.getRange(2, 1, data.length, headers.length);
-      matches.forEach((match, index) => {
-        const rowRange = resultsSheet.getRange(index + 2, 1, 1, headers.length);
+      // Color code the results in a single batched write instead of one call per row
+      const backgrounds = matches.map(match => {
+        let color = null; // null leaves the existing background untouched
         if (match.accepted) {
           if (match.score >= 90) {
-            rowRange.setBackground('#d4edda'); // Green for high confidence
+            color = '#d4edda'; // Green for high confidence
           } else if (match.score >= 70) {
-            rowRange.setBackground('#fff3cd'); // Yellow for medium confidence
+            color = '#fff3cd'; // Yellow for medium confidence
           }
         } else {
-          rowRange.setBackground('#f8d7da'); // Red for no match
+          color = '#f8d7da'; // Red for no match
         }
+        return headers.map(() => color);
       });
+      dataRange.setBackgrounds(backgrounds);
     }
 
     // Add summary
@@ -317,6 +300,9 @@ function createResultsSheet(matches, config) {
     return {
       success: true,
       sheetName: sheetName,
+      undoId: snapshot.saved ? snapshot.id : '',
+      undoAvailable: snapshot.saved === true,
+      undoUnavailableReason: snapshot.saved ? '' : snapshot.reason,
       message: `Results created in sheet: ${sheetName}`
     };
 
@@ -326,6 +312,37 @@ function createResultsSheet(matches, config) {
       error: error.toString()
     };
   }
+}
+
+/**
+ * Reads an entire sheet's values in one API call. Returns an empty array for an empty sheet.
+ */
+function readSheetValues_(sheet) {
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+
+  if (lastRow === 0 || lastColumn === 0) {
+    return [];
+  }
+
+  return sheet.getRange(1, 1, lastRow, lastColumn).getValues();
+}
+
+/**
+ * Reads a single cell out of a pre-fetched 2D value array using 1-based row/column indexes
+ */
+function cellFromValues_(values, row, column) {
+  if (!row || !column) {
+    return '';
+  }
+
+  const rowValues = values[row - 1];
+  if (!rowValues) {
+    return '';
+  }
+
+  const value = rowValues[column - 1];
+  return value === undefined || value === null ? '' : value;
 }
 
 /**
@@ -349,9 +366,15 @@ function executeMerge(config, matches) {
     }
 
     // Create merged results sheet
-    const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HH-mm-ss');
+    const timestamp = Utilities.formatDate(new Date(), userTimeZone_(), 'yyyy-MM-dd_HH-mm-ss');
     const mergedSheetName = `FuzzyMerge_Data_${timestamp}`;
     const mergedSheet = spreadsheet.insertSheet(mergedSheetName);
+
+    // The merge writes to a brand new sheet, so undo is exact: delete it again.
+    const snapshot = dataOpsSaveSnapshot_('Fuzzy merge output', [{
+      kind: 'createdSheet',
+      sheetName: mergedSheetName
+    }]);
 
     // Get source and target headers
     const sourceHeaders = getColumnHeaders(sourceSheet);
@@ -370,6 +393,10 @@ function executeMerge(config, matches) {
     mergedSheet.getRange(1, 1, 1, mergedHeaders.length).setValues([mergedHeaders]);
     mergedSheet.getRange(1, 1, 1, mergedHeaders.length).setFontWeight('bold');
 
+    // Batch-read both sheets once instead of one getValue() per match per column
+    const sourceValues = readSheetValues_(sourceSheetObj);
+    const targetValues = readSheetValues_(targetSheetObj);
+
     // Build merged data
     const mergedData = [];
     const acceptedMatches = matches.filter(m => m.accepted);
@@ -379,14 +406,12 @@ function executeMerge(config, matches) {
 
       // Add source columns
       includeSourceColumns.forEach(colIndex => {
-        const value = sourceSheetObj.getRange(match.sourceRow, colIndex + 1).getValue();
-        row.push(value);
+        row.push(cellFromValues_(sourceValues, match.sourceRow, colIndex + 1));
       });
 
       // Add target columns
       includeTargetColumns.forEach(colIndex => {
-        const value = targetSheetObj.getRange(match.targetRow, colIndex + 1).getValue();
-        row.push(value);
+        row.push(cellFromValues_(targetValues, match.targetRow, colIndex + 1));
       });
 
       mergedData.push(row);
@@ -403,6 +428,9 @@ function executeMerge(config, matches) {
     return {
       success: true,
       sheetName: mergedSheetName,
+      undoId: snapshot.saved ? snapshot.id : '',
+      undoAvailable: snapshot.saved === true,
+      undoUnavailableReason: snapshot.saved ? '' : snapshot.reason,
       message: `Merged data created in sheet: ${mergedSheetName}`,
       mergedRows: mergedData.length
     };
@@ -420,4 +448,26 @@ function executeMerge(config, matches) {
  */
 function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+/**
+ * The timezone the user is actually looking at.
+ *
+ * Session.getScriptTimeZone() returns whatever the manifest pins, which is one
+ * fixed zone for everyone. Rendering a date with it shows the wrong time to
+ * every user outside that zone, and near midnight the wrong DAY — a wrong
+ * invoice date, a wrong due date. The spreadsheet's own timezone is the one the
+ * user set and the one the sheet displays, so dates are rendered in that.
+ *
+ * The script zone is used only where there is no active spreadsheet at all (an
+ * installable trigger, an API execution), because nothing better exists there.
+ */
+function userTimeZone_() {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (ss) return ss.getSpreadsheetTimeZone();
+  } catch (error) {
+    // no active spreadsheet; fall back below
+  }
+  return Session.getScriptTimeZone();
 }

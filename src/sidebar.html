@@ -209,6 +209,21 @@
             min-width: 40px;
         }
     </style>
+
+    <style>
+        /* Algorithm choice, comparison and undo — 300px safe */
+        .fm-note { font-size: 12px; color: #5f6368; line-height: 1.4; margin: 6px 0 10px; }
+        .fm-select, .fm-input { width: 100%; max-width: 100%; padding: 6px 8px; border: 1px solid #dadce0;
+            border-radius: 4px; font-size: 12px; background: #fff; color: #202124; }
+        .fm-row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #eee;
+            padding: 5px 0; font-size: 12px; }
+        .fm-score { font-weight: 600; color: #1a73e8; }
+        .fm-status { padding: 8px; border-radius: 4px; margin-top: 8px; font-size: 12px; line-height: 1.4; }
+        .fm-ok { background: #e6f4ea; color: #137333; }
+        .fm-bad { background: #fce8e6; color: #b3261e; }
+        .fm-info { background: #e8f0fe; color: #1967d2; }
+        .fm-scroll { max-height: 200px; overflow-y: auto; overflow-x: hidden; }
+    </style>
 </head>
 <body>
     <div class="header">
@@ -223,28 +238,28 @@
         <div class="step-title">Step 1: Select Data Sources</div>
 
         <div class="form-group">
-            <label>Source Sheet:</label>
+            <label for="sourceSheet">Source Sheet:</label>
             <select id="sourceSheet" onchange="loadColumns('source')">
                 <option value="">Select source sheet...</option>
             </select>
         </div>
 
         <div class="form-group">
-            <label>Source Column to Match:</label>
+            <label for="sourceColumn">Source Column to Match:</label>
             <select id="sourceColumn">
                 <option value="">Select column...</option>
             </select>
         </div>
 
         <div class="form-group">
-            <label>Target Sheet:</label>
+            <label for="targetSheet">Target Sheet:</label>
             <select id="targetSheet" onchange="loadColumns('target')">
                 <option value="">Select target sheet...</option>
             </select>
         </div>
 
         <div class="form-group">
-            <label>Target Column to Match:</label>
+            <label for="targetColumn">Target Column to Match:</label>
             <select id="targetColumn">
                 <option value="">Select column...</option>
             </select>
@@ -256,7 +271,7 @@
         <div class="step-title">Step 2: Configure Matching</div>
 
         <div class="form-group">
-            <label>Similarity Threshold:</label>
+            <label for="threshold">Similarity Threshold:</label>
             <div class="threshold-container">
                 <input type="range" id="threshold" min="0" max="100" value="70"
                        oninput="updateThresholdValue()">
@@ -265,9 +280,38 @@
             <small style="color: #666;">Higher values require closer matches</small>
         </div>
 
+
+        <div class="form-group">
+            <label for="fmAlgorithm">Matching algorithm:</label>
+            <select class="fm-select" id="fmAlgorithm" onchange="fmDescribeAlgorithm()"></select>
+            <div class="fm-note" id="fmAlgorithmNote">Loading the available metrics.</div>
+        </div>
+
+        <div class="form-group">
+            <label for="fmSampleLeft">Try two values (optional):</label>
+            <input type="text" class="fm-input" id="fmSampleLeft" placeholder="Adeola Okonkwo Ltd">
+        </div>
+        <div class="form-group">
+            <label for="fmSampleRight">Compare against:</label>
+            <input type="text" class="fm-input" id="fmSampleRight" placeholder="Ltd, Okonkwo Adeola">
+        </div>
+        <button class="btn btn-small btn-secondary" onclick="fmCompare()">Score with every algorithm</button>
+        <div id="fmCompareResult"></div>
+
         <button class="btn" onclick="performMatching()">Find Matches</button>
         <div id="matchingResult"></div>
     </div>
+
+    <!-- Undo: results and merge sheets this add-on created can be removed again -->
+    <div class="step">
+        <div class="step-title">Undo</div>
+        <div class="fm-note">Creating a results or merged sheet stores an undo point. Undoing removes exactly the sheet that was created, so nothing else in the file is touched.</div>
+        <button class="btn btn-small" onclick="fmLoadUndo()">Refresh</button>
+        <button class="btn btn-small btn-secondary" onclick="fmUndoLast()">Undo last</button>
+        <div id="fmUndoList" class="fm-scroll"></div>
+        <div id="fmUndoStatus"></div>
+    </div>
+
 
     <!-- Step 3: Preview Results -->
     <div class="step" id="previewStep" style="display: none;">
@@ -309,6 +353,8 @@
     </div>
 
     <script>
+        function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
         let currentMatches = [];
         let currentConfig = {};
 
@@ -377,7 +423,8 @@
                 sourceColumn: parseInt(document.getElementById('sourceColumn').value),
                 targetSheet: document.getElementById('targetSheet').value,
                 targetColumn: parseInt(document.getElementById('targetColumn').value),
-                threshold: parseInt(document.getElementById('threshold').value)
+                threshold: parseInt(document.getElementById('threshold').value),
+                algorithm: fmSelectedAlgorithm()
             };
 
             // Validate inputs
@@ -415,9 +462,9 @@
             summary.innerHTML = `
                 <div class="summary">
                     <strong>Matching Summary:</strong><br>
-                    Total source rows: ${result.totalSourceRows}<br>
-                    Matched rows: ${result.matchedRows}<br>
-                    Unmatched rows: ${result.totalSourceRows - result.matchedRows}<br>
+                    Total source rows: ${escapeHtml(result.totalSourceRows)}<br>
+                    Matched rows: ${escapeHtml(result.matchedRows)}<br>
+                    Unmatched rows: ${escapeHtml(result.totalSourceRows - result.matchedRows)}<br>
                     Match rate: ${Math.round((result.matchedRows / result.totalSourceRows) * 100)}%
                 </div>
             `;
@@ -434,19 +481,19 @@
                 html += `
                     <div class="match-item ${matchClass}">
                         <div class="match-values">
-                            <span class="source-value">${match.sourceValue}</span>
+                            <span class="source-value">${escapeHtml(match.sourceValue)}</span>
                             ${match.accepted ?
-                                ` ↔ <span class="target-value">${match.targetValue}</span>` :
+                                ` ↔ <span class="target-value">${escapeHtml(match.targetValue)}</span>` :
                                 ' ↔ <span class="no-match">No match found</span>'
                             }
                         </div>
-                        <span class="match-score">${match.score}%</span>
+                        <span class="match-score">${escapeHtml(match.score)}%</span>
                     </div>
                 `;
             });
 
             if (result.matches.length > 50) {
-                html += `<div class="match-item">... and ${result.matches.length - 50} more matches</div>`;
+                html += `<div class="match-item">... and ${escapeHtml(result.matches.length - 50)} more matches</div>`;
             }
 
             container.innerHTML = html;
@@ -514,8 +561,8 @@
             columns.forEach(column => {
                 html += `
                     <div class="checkbox-item">
-                        <input type="checkbox" id="${containerId}_${column.index}" value="${column.index}">
-                        <label for="${containerId}_${column.index}">${column.name}</label>
+                        <input type="checkbox" id="${escapeHtml(containerId)}_${escapeHtml(column.index)}" value="${escapeHtml(column.index)}">
+                        <label for="${escapeHtml(containerId)}_${escapeHtml(column.index)}">${escapeHtml(column.name)}</label>
                     </div>
                 `;
             });
@@ -563,7 +610,7 @@
         // Utility functions
         function showSuccess(elementId, message) {
             const element = document.getElementById(elementId);
-            element.innerHTML = `<div class="success">${message}</div>`;
+            element.innerHTML = `<div class="success">${escapeHtml(message)}</div>`;
         }
 
         function showError(error) {
@@ -575,13 +622,129 @@
             for (let containerId of resultContainers) {
                 const container = document.getElementById(containerId);
                 if (container && container.innerHTML.includes('loading')) {
-                    container.innerHTML = `<div class="error">Error: ${message}</div>`;
+                    container.innerHTML = `<div class="error">Error: ${escapeHtml(message)}</div>`;
                     return;
                 }
             }
 
             // Fallback to alert
             alert('Error: ' + message);
+        }
+    </script>
+
+    <script>
+        // Algorithm choice, comparison and undo.
+        // Server values are escaped with the page's escapeHtml helper.
+        var fmAlgorithms = [];
+
+        function fmInit() {
+            google.script.run.withSuccessHandler(fmOnAlgorithms).withFailureHandler(fmOnError).getMatchAlgorithms();
+            fmLoadUndo();
+        }
+
+        function fmOnAlgorithms(result) {
+            if (!result || !result.success) return;
+            fmAlgorithms = result.algorithms;
+            var picker = document.getElementById('fmAlgorithm');
+            if (!picker) return;
+            var html = '';
+            for (var i = 0; i < fmAlgorithms.length; i++) {
+                html += '<option value="' + escapeHtml(fmAlgorithms[i].id) + '">' + escapeHtml(fmAlgorithms[i].name) + '</option>';
+            }
+            picker.innerHTML = html;
+            picker.value = result.defaultAlgorithm;
+            fmDescribeAlgorithm();
+        }
+
+        function fmDescribeAlgorithm() {
+            var note = document.getElementById('fmAlgorithmNote');
+            var picker = document.getElementById('fmAlgorithm');
+            if (!note || !picker) return;
+            var chosen = picker.value;
+            var text = '';
+            for (var i = 0; i < fmAlgorithms.length; i++) {
+                if (fmAlgorithms[i].id === chosen) text = 'Best for: ' + fmAlgorithms[i].bestFor;
+            }
+            note.innerHTML = escapeHtml(text);
+        }
+
+        function fmSelectedAlgorithm() {
+            var picker = document.getElementById('fmAlgorithm');
+            return picker && picker.value ? picker.value : 'levenshtein';
+        }
+
+        function fmCompare() {
+            var left = document.getElementById('fmSampleLeft').value;
+            var right = document.getElementById('fmSampleRight').value;
+            google.script.run.withSuccessHandler(fmOnCompared).withFailureHandler(fmOnError)
+                .compareAlgorithms({ left: left, right: right });
+        }
+
+        function fmOnCompared(result) {
+            var box = document.getElementById('fmCompareResult');
+            if (!box) return;
+            if (!result || !result.success) {
+                box.innerHTML = '<div class="fm-status fm-bad">' + escapeHtml(result ? result.error : 'Comparison failed.') + '</div>';
+                return;
+            }
+            var html = '<div class="fm-note">Compared as: ' + escapeHtml(result.normalisedLeft) +
+                ' / ' + escapeHtml(result.normalisedRight) + '</div>';
+            for (var i = 0; i < result.scores.length; i++) {
+                html += '<div class="fm-row"><span>' + escapeHtml(result.scores[i].name) + '</span>' +
+                    '<span class="fm-score">' + escapeHtml(String(result.scores[i].score)) + '%</span></div>';
+            }
+            box.innerHTML = html;
+        }
+
+        function fmLoadUndo() {
+            google.script.run.withSuccessHandler(fmOnUndoHistory).withFailureHandler(fmOnError).getUndoHistory();
+        }
+
+        function fmOnUndoHistory(result) {
+            var box = document.getElementById('fmUndoList');
+            if (!box) return;
+            if (!result || !result.success) { box.innerHTML = '<div class="fm-note">Could not read the undo history.</div>'; return; }
+            if (!result.snapshots.length) { box.innerHTML = '<div class="fm-note">No undo points have been stored yet.</div>'; return; }
+            var html = '';
+            for (var i = 0; i < result.snapshots.length; i++) {
+                var snap = result.snapshots[i];
+                html += '<div class="fm-row"><span>' + escapeHtml(snap.label) + ': ' + escapeHtml(snap.sheets.join(', ')) + '</span>' +
+                    (snap.restored ? '<span>done</span>'
+                        : '<button class="btn btn-small btn-secondary" onclick="fmUndoOne(this)" data-snapshot="' + escapeHtml(snap.id) + '">Undo</button>') +
+                    '</div>';
+            }
+            box.innerHTML = html;
+        }
+
+        function fmUndoOne(button) {
+            google.script.run.withSuccessHandler(fmOnUndone).withFailureHandler(fmOnError)
+                .undoSnapshot(button.getAttribute('data-snapshot'));
+        }
+
+        function fmUndoLast() {
+            google.script.run.withSuccessHandler(fmOnUndone).withFailureHandler(fmOnError).undoLastOperation();
+        }
+
+        function fmOnUndone(result) {
+            var box = document.getElementById('fmUndoStatus');
+            if (!box) return;
+            if (!result || !result.success) {
+                box.innerHTML = '<div class="fm-status fm-bad">' + escapeHtml(result ? (result.error || 'Undo failed.') : 'Undo failed.') + '</div>';
+                return;
+            }
+            box.innerHTML = '<div class="fm-status fm-ok">' + escapeHtml(result.message || 'Restored.') + '</div>';
+            fmLoadUndo();
+        }
+
+        function fmOnError(error) {
+            var box = document.getElementById('fmUndoStatus');
+            if (box) box.innerHTML = '<div class="fm-status fm-bad">' + escapeHtml(error && error.message ? error.message : String(error)) + '</div>';
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', fmInit);
+        } else {
+            fmInit();
         }
     </script>
 </body>
