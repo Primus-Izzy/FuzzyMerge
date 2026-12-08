@@ -164,6 +164,14 @@
 
         .checkbox-item {
             margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+        }
+
+        .form-group input[type="checkbox"] {
+            width: auto;
+            padding: 0;
+            flex-shrink: 0;
         }
 
         .checkbox-item input {
@@ -208,21 +216,43 @@
             color: #1976d2;
             min-width: 40px;
         }
+        .match-item select {
+            width: 100%;
+            margin-top: 6px;
+            padding: 4px;
+            font-size: 12px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background: white;
+        }
+
+        .match-rejected {
+            background-color: #e2e3e5;
+        }
+
+        .warning {
+            color: #8a6d3b;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        .source-value, .target-value {
+            word-break: break-word;
+        }
     </style>
 
     <style>
-        /* Algorithm choice, comparison and undo — 300px safe */
+        /* Algorithm choice, comparison and undo: 300px safe */
         .fm-note { font-size: 12px; color: #5f6368; line-height: 1.4; margin: 6px 0 10px; }
-        .fm-select, .fm-input { width: 100%; max-width: 100%; padding: 6px 8px; border: 1px solid #dadce0;
-            border-radius: 4px; font-size: 12px; background: #fff; color: #202124; }
-        .fm-row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #eee;
-            padding: 5px 0; font-size: 12px; }
+        .fm-input { width: 100%; max-width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; box-sizing: border-box; }
+        .fm-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #eee; padding: 5px 0; font-size: 12px; }
+        .fm-row span:first-child { min-width: 0; word-break: break-word; }
         .fm-score { font-weight: 600; color: #1a73e8; }
         .fm-status { padding: 8px; border-radius: 4px; margin-top: 8px; font-size: 12px; line-height: 1.4; }
         .fm-ok { background: #e6f4ea; color: #137333; }
         .fm-bad { background: #fce8e6; color: #b3261e; }
-        .fm-info { background: #e8f0fe; color: #1967d2; }
         .fm-scroll { max-height: 200px; overflow-y: auto; overflow-x: hidden; }
+        .btn.confirm { background: #d32f2f; }
     </style>
 </head>
 <body>
@@ -233,6 +263,8 @@
         </p>
     </div>
 
+    <div id="globalMessage" role="status" aria-live="polite"></div>
+
     <!-- Step 1: Select Data Sources -->
     <div class="step">
         <div class="step-title">Step 1: Select Data Sources</div>
@@ -240,7 +272,7 @@
         <div class="form-group">
             <label for="sourceSheet">Source Sheet:</label>
             <select id="sourceSheet" onchange="loadColumns('source')">
-                <option value="">Select source sheet...</option>
+                <option value="">Loading sheets...</option>
             </select>
         </div>
 
@@ -254,7 +286,7 @@
         <div class="form-group">
             <label for="targetSheet">Target Sheet:</label>
             <select id="targetSheet" onchange="loadColumns('target')">
-                <option value="">Select target sheet...</option>
+                <option value="">Loading sheets...</option>
             </select>
         </div>
 
@@ -264,6 +296,7 @@
                 <option value="">Select column...</option>
             </select>
         </div>
+        <small style="color: #666;">Row 1 of each sheet must contain the column headers. Every source value is looked up in the target column.</small>
     </div>
 
     <!-- Step 2: Configure Matching -->
@@ -277,13 +310,14 @@
                        oninput="updateThresholdValue()">
                 <span class="threshold-value" id="thresholdValue">70%</span>
             </div>
-            <small style="color: #666;">Higher values require closer matches</small>
+            <small style="color: #666;">Higher values require closer matches. Case, accents and punctuation are ignored.</small>
         </div>
-
 
         <div class="form-group">
             <label for="fmAlgorithm">Matching algorithm:</label>
-            <select class="fm-select" id="fmAlgorithm" onchange="fmDescribeAlgorithm()"></select>
+            <select id="fmAlgorithm" onchange="describeAlgorithm()">
+                <option value="levenshtein">Levenshtein (edit distance)</option>
+            </select>
             <div class="fm-note" id="fmAlgorithmNote">Loading the available metrics.</div>
         </div>
 
@@ -295,29 +329,19 @@
             <label for="fmSampleRight">Compare against:</label>
             <input type="text" class="fm-input" id="fmSampleRight" placeholder="Ltd, Okonkwo Adeola">
         </div>
-        <button class="btn btn-small btn-secondary" onclick="fmCompare()">Score with every algorithm</button>
+        <button class="btn btn-small btn-secondary" onclick="compareValues()">Score with every algorithm</button>
         <div id="fmCompareResult"></div>
 
         <button class="btn" onclick="performMatching()">Find Matches</button>
         <div id="matchingResult"></div>
     </div>
 
-    <!-- Undo: results and merge sheets this add-on created can be removed again -->
-    <div class="step">
-        <div class="step-title">Undo</div>
-        <div class="fm-note">Creating a results or merged sheet stores an undo point. Undoing removes exactly the sheet that was created, so nothing else in the file is touched.</div>
-        <button class="btn btn-small" onclick="fmLoadUndo()">Refresh</button>
-        <button class="btn btn-small btn-secondary" onclick="fmUndoLast()">Undo last</button>
-        <div id="fmUndoList" class="fm-scroll"></div>
-        <div id="fmUndoStatus"></div>
-    </div>
-
-
     <!-- Step 3: Preview Results -->
     <div class="step" id="previewStep" style="display: none;">
-        <div class="step-title">Step 3: Preview Results</div>
+        <div class="step-title">Step 3: Review Matches</div>
 
         <div id="matchingSummary"></div>
+        <small style="color: #666; display: block; margin-bottom: 8px;">Use the list under a value to pick another candidate or "No match".</small>
 
         <div class="preview-container" id="previewContainer">
             <!-- Match results will be displayed here -->
@@ -348,182 +372,264 @@
             </div>
         </div>
 
+        <div class="form-group checkbox-item">
+            <input type="checkbox" id="keepUnmatched" checked>
+            <label for="keepUnmatched">Also include source rows without a match</label>
+        </div>
+
         <button class="btn" onclick="executeMerge()">Execute Merge</button>
         <div id="mergeResult"></div>
     </div>
 
-    <script>
-        function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    <!-- Undo: results and merge sheets this add-on created can be removed again -->
+    <div class="step">
+        <div class="step-title">Undo</div>
+        <div class="fm-note">Creating a results or merged sheet stores an undo point. Undoing deletes exactly the sheet that was created, so nothing else in the file is touched.</div>
+        <button class="btn btn-small" onclick="loadUndo()">Refresh</button>
+        <button class="btn btn-small btn-secondary" onclick="undoLast(this)">Undo last</button>
+        <button class="btn btn-small btn-secondary" onclick="clearUndoPoints()">Clear undo points</button>
+        <div id="fmUndoList" class="fm-scroll"></div>
+        <div id="fmUndoStatus" role="status" aria-live="polite"></div>
+    </div>
 
-        let currentMatches = [];
-        let currentConfig = {};
+    <script>
+        var currentMatches = [];
+        var currentConfig = {};
+        var currentResult = null;
+        var busy = false;
+        var MAX_PREVIEW_ROWS = 2000;
 
         // Initialize the sidebar
         document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('previewContainer').addEventListener('change', onCandidateChange);
             loadSheets();
+            loadAlgorithms();
+            loadUndo();
         });
 
         // Load all sheets in the spreadsheet
         function loadSheets() {
             google.script.run
                 .withSuccessHandler(function(sheets) {
-                    const sourceSelect = document.getElementById('sourceSheet');
-                    const targetSelect = document.getElementById('targetSheet');
+                    var sourceSelect = document.getElementById('sourceSheet');
+                    var targetSelect = document.getElementById('targetSheet');
+                    var chosenSource = sourceSelect.value;
+                    var chosenTarget = targetSelect.value;
 
                     // Clear existing options
                     sourceSelect.innerHTML = '<option value="">Select source sheet...</option>';
                     targetSelect.innerHTML = '<option value="">Select target sheet...</option>';
 
-                    sheets.forEach(sheet => {
-                        const option1 = new Option(sheet.name, sheet.name);
-                        const option2 = new Option(sheet.name, sheet.name);
-                        sourceSelect.add(option1);
-                        targetSelect.add(option2);
+                    sheets.forEach(function(sheet) {
+                        sourceSelect.add(new Option(sheet.name, sheet.name));
+                        targetSelect.add(new Option(sheet.name, sheet.name));
                     });
+
+                    // Reloading the list after an undo keeps the sheets that are still there selected.
+                    if (sheets.some(function(sheet) { return sheet.name === chosenSource; })) sourceSelect.value = chosenSource;
+                    if (sheets.some(function(sheet) { return sheet.name === chosenTarget; })) targetSelect.value = chosenTarget;
                 })
-                .withFailureHandler(showError)
+                .withFailureHandler(function(error) {
+                    showMessage('globalMessage', 'Could not load the sheets: ' + errorText(error), 'error');
+                })
                 .getSheets();
         }
 
         // Load columns for a specific sheet
         function loadColumns(type) {
-            const sheetSelectId = type + 'Sheet';
-            const columnSelectId = type + 'Column';
-            const sheetName = document.getElementById(sheetSelectId).value;
+            var columnSelect = document.getElementById(type + 'Column');
+            var sheetName = document.getElementById(type + 'Sheet').value;
+            columnSelect.innerHTML = '<option value="">Select column...</option>';
 
             if (!sheetName) {
-                document.getElementById(columnSelectId).innerHTML = '<option value="">Select column...</option>';
                 return;
             }
 
             google.script.run
                 .withSuccessHandler(function(columns) {
-                    const columnSelect = document.getElementById(columnSelectId);
-                    columnSelect.innerHTML = '<option value="">Select column...</option>';
-
-                    columns.forEach(column => {
-                        const option = new Option(column.name, column.index);
-                        columnSelect.add(option);
+                    if (!columns.length) {
+                        columnSelect.innerHTML = '<option value="">This sheet is empty</option>';
+                        return;
+                    }
+                    columns.forEach(function(column) {
+                        columnSelect.add(new Option(column.name, column.index));
                     });
                 })
-                .withFailureHandler(showError)
+                .withFailureHandler(function(error) {
+                    showMessage('globalMessage', 'Could not load the columns: ' + errorText(error), 'error');
+                })
                 .getColumnHeaders(sheetName);
         }
 
         // Update threshold value display
         function updateThresholdValue() {
-            const threshold = document.getElementById('threshold').value;
+            var threshold = document.getElementById('threshold').value;
             document.getElementById('thresholdValue').textContent = threshold + '%';
         }
 
         // Perform fuzzy matching
         function performMatching() {
-            const config = {
+            if (busy) {
+                return;
+            }
+            var config = {
                 sourceSheet: document.getElementById('sourceSheet').value,
-                sourceColumn: parseInt(document.getElementById('sourceColumn').value),
+                sourceColumn: parseInt(document.getElementById('sourceColumn').value, 10),
                 targetSheet: document.getElementById('targetSheet').value,
-                targetColumn: parseInt(document.getElementById('targetColumn').value),
-                threshold: parseInt(document.getElementById('threshold').value),
-                algorithm: fmSelectedAlgorithm()
+                targetColumn: parseInt(document.getElementById('targetColumn').value, 10),
+                threshold: parseInt(document.getElementById('threshold').value, 10),
+                algorithm: selectedAlgorithm()
             };
 
             // Validate inputs
             if (!config.sourceSheet || isNaN(config.sourceColumn) ||
                 !config.targetSheet || isNaN(config.targetColumn)) {
-                showError('Please select all required fields');
+                showMessage('matchingResult', 'Please select a sheet and a column for both the source and the target.', 'error');
+                return;
+            }
+            if (config.sourceSheet === config.targetSheet && config.sourceColumn === config.targetColumn) {
+                showMessage('matchingResult', 'Choose two different columns to compare.', 'error');
                 return;
             }
 
-            currentConfig = config;
-
-            document.getElementById('matchingResult').innerHTML = '<div class="loading">Finding matches...</div>';
+            setBusy(true);
+            showLoading('matchingResult', 'Finding matches...');
 
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
-                        currentMatches = result.matches;
-                        displayMatches(result);
-                        document.getElementById('previewStep').style.display = 'block';
-                        showSuccess('matchingResult', 'Matching completed!');
+                    setBusy(false);
+                    if (!result || !result.success) {
+                        showMessage('matchingResult', (result && result.error) || 'Matching failed.', 'error');
+                        return;
+                    }
+                    currentConfig = config;
+                    currentResult = result;
+                    currentMatches = result.matches;
+                    displayMatches();
+                    document.getElementById('previewStep').style.display = 'block';
+                    document.getElementById('mergeStep').style.display = 'none';
+                    document.getElementById('previewResult').innerHTML = '';
+                    if (result.partial) {
+                        showMessage('matchingResult', 'Matching stopped after ' + result.processedSourceRows + ' of ' + result.totalSourceRows +
+                            ' source values to stay within the Apps Script time limit. Split the source list to match the rest.', 'warning');
                     } else {
-                        showError(result.error);
+                        showMessage('matchingResult', 'Matching completed!', 'success');
                     }
                 })
-                .withFailureHandler(showError)
+                .withFailureHandler(function(error) {
+                    setBusy(false);
+                    showMessage('matchingResult', errorText(error), 'error');
+                })
                 .performFuzzyMatch(config);
         }
 
         // Display match results in preview
-        function displayMatches(result) {
-            const summary = document.getElementById('matchingSummary');
-            const container = document.getElementById('previewContainer');
+        function displayMatches() {
+            updateSummary();
 
-            // Display summary
-            summary.innerHTML = `
-                <div class="summary">
-                    <strong>Matching Summary:</strong><br>
-                    Total source rows: ${escapeHtml(result.totalSourceRows)}<br>
-                    Matched rows: ${escapeHtml(result.matchedRows)}<br>
-                    Unmatched rows: ${escapeHtml(result.totalSourceRows - result.matchedRows)}<br>
-                    Match rate: ${Math.round((result.matchedRows / result.totalSourceRows) * 100)}%
-                </div>
-            `;
-
-            // Display matches
-            let html = '';
-            result.matches.slice(0, 50).forEach(match => { // Show first 50 matches
-                let matchClass = 'match-low';
-                if (match.accepted) {
-                    if (match.score >= 90) matchClass = 'match-high';
-                    else if (match.score >= 70) matchClass = 'match-medium';
+            var html = currentMatches.slice(0, MAX_PREVIEW_ROWS).map(function(match, index) {
+                var html = '<div class="match-item ' + matchClass(match) + '" id="match-' + index + '">' +
+                    '<div class="match-values">' +
+                    '<span class="match-score">' + escapeHtml(match.accepted ? match.score + '%' : '-') + '</span>' +
+                    '<span class="source-value">' + escapeHtml(match.sourceValue) + '</span>';
+                if (!match.candidates.length) {
+                    return html + ' &harr; <span class="no-match">No match found</span></div></div>';
                 }
+                html += '</div><select data-index="' + index + '" aria-label="Match for ' + escapeHtml(match.sourceValue) + '">';
+                match.candidates.forEach(function(candidate, candidateIndex) {
+                    html += '<option value="' + candidateIndex + '"' + (candidateIndex === 0 ? ' selected' : '') + '>' +
+                        escapeHtml(candidate.value) + ' (row ' + escapeHtml(candidate.row) + ', ' + escapeHtml(candidate.score) + '%)</option>';
+                });
+                return html + '<option value="-1">No match</option></select></div>';
+            }).join('');
 
-                html += `
-                    <div class="match-item ${matchClass}">
-                        <div class="match-values">
-                            <span class="source-value">${escapeHtml(match.sourceValue)}</span>
-                            ${match.accepted ?
-                                ` ↔ <span class="target-value">${escapeHtml(match.targetValue)}</span>` :
-                                ' ↔ <span class="no-match">No match found</span>'
-                            }
-                        </div>
-                        <span class="match-score">${escapeHtml(match.score)}%</span>
-                    </div>
-                `;
-            });
-
-            if (result.matches.length > 50) {
-                html += `<div class="match-item">... and ${escapeHtml(result.matches.length - 50)} more matches</div>`;
+            if (currentMatches.length > MAX_PREVIEW_ROWS) {
+                html += '<div class="match-item">... and ' + (currentMatches.length - MAX_PREVIEW_ROWS) +
+                    ' more source values (included in the results sheet and the merge with their best match)</div>';
             }
 
-            container.innerHTML = html;
+            document.getElementById('previewContainer').innerHTML = html;
+        }
+
+        function matchClass(match) {
+            if (!match.accepted) {
+                return match.candidates.length ? 'match-rejected' : 'match-low';
+            }
+            return match.score >= 90 ? 'match-high' : 'match-medium';
+        }
+
+        // Manual override: pick another candidate or "No match"
+        function onCandidateChange(event) {
+            var select = event.target;
+            if (!select.hasAttribute('data-index')) {
+                return;
+            }
+            var index = Number(select.getAttribute('data-index'));
+            var match = currentMatches[index];
+            var choice = Number(select.value);
+            var candidate = choice >= 0 ? match.candidates[choice] : null;
+            match.accepted = Boolean(candidate);
+            match.targetValue = candidate ? candidate.value : '';
+            match.targetRow = candidate ? candidate.row : null;
+            match.score = candidate ? candidate.score : 0;
+
+            var item = document.getElementById('match-' + index);
+            item.className = 'match-item ' + matchClass(match);
+            item.querySelector('.match-score').textContent = match.accepted ? match.score + '%' : '-';
+            updateSummary();
+        }
+
+        function updateSummary() {
+            var total = currentMatches.length;
+            var matched = currentMatches.filter(function(match) { return match.accepted; }).length;
+            var rejected = currentMatches.filter(function(match) { return !match.accepted && match.candidates.length; }).length;
+            document.getElementById('matchingSummary').innerHTML =
+                '<div class="summary">' +
+                '<strong>Matching Summary:</strong><br>' +
+                'Source values: ' + total + (currentResult && currentResult.partial ? ' (of ' + currentResult.totalSourceRows + ')' : '') + '<br>' +
+                'Target values: ' + (currentResult ? currentResult.targetRows : 0) + '<br>' +
+                'Algorithm: ' + escapeHtml(algorithmName(currentResult ? currentResult.algorithm : '')) + '<br>' +
+                'Matched: ' + matched + '<br>' +
+                (rejected ? 'Rejected by you: ' + rejected + '<br>' : '') +
+                'Unmatched: ' + (total - matched - rejected) + '<br>' +
+                'Match rate: ' + (total ? Math.round((matched / total) * 100) : 0) + '%' +
+                '</div>';
         }
 
         // Create results sheet
         function createResultsSheet() {
+            if (busy) {
+                return;
+            }
             if (!currentMatches.length) {
-                showError('No matches to create results for');
+                showMessage('previewResult', 'No matches to create results for.', 'error');
                 return;
             }
 
-            document.getElementById('previewResult').innerHTML = '<div class="loading">Creating results sheet...</div>';
+            setBusy(true);
+            showLoading('previewResult', 'Creating results sheet...');
 
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
-                        showSuccess('previewResult', result.message);
+                    setBusy(false);
+                    if (result && result.success) {
+                        showMessage('previewResult', result.message, 'success');
+                        loadUndo();
                     } else {
-                        showError(result.error);
+                        showMessage('previewResult', (result && result.error) || 'The results sheet could not be created.', 'error');
                     }
                 })
-                .withFailureHandler(showError)
+                .withFailureHandler(function(error) {
+                    setBusy(false);
+                    showMessage('previewResult', errorText(error), 'error');
+                })
                 .createResultsSheet(currentMatches, currentConfig);
         }
 
         // Show merge options
         function showMergeOptions() {
             if (!currentMatches.length) {
-                showError('No matches to merge');
+                showMessage('previewResult', 'No matches to merge.', 'error');
                 return;
             }
 
@@ -533,218 +639,274 @@
 
         // Load columns for merge options
         function loadMergeColumns() {
-            const sourceSheet = currentConfig.sourceSheet;
-            const targetSheet = currentConfig.targetSheet;
+            var onError = function(error) {
+                showMessage('mergeResult', 'Could not load the columns: ' + errorText(error), 'error');
+            };
 
             // Load source columns
             google.script.run
                 .withSuccessHandler(function(columns) {
                     displayColumnCheckboxes('sourceColumnsList', columns);
                 })
-                .withFailureHandler(showError)
-                .getColumnHeaders(sourceSheet);
+                .withFailureHandler(onError)
+                .getColumnHeaders(currentConfig.sourceSheet);
 
             // Load target columns
             google.script.run
                 .withSuccessHandler(function(columns) {
                     displayColumnCheckboxes('targetColumnsList', columns);
                 })
-                .withFailureHandler(showError)
-                .getColumnHeaders(targetSheet);
+                .withFailureHandler(onError)
+                .getColumnHeaders(currentConfig.targetSheet);
         }
 
         // Display column checkboxes
         function displayColumnCheckboxes(containerId, columns) {
-            const container = document.getElementById(containerId);
-            let html = '';
-
-            columns.forEach(column => {
-                html += `
-                    <div class="checkbox-item">
-                        <input type="checkbox" id="${escapeHtml(containerId)}_${escapeHtml(column.index)}" value="${escapeHtml(column.index)}">
-                        <label for="${escapeHtml(containerId)}_${escapeHtml(column.index)}">${escapeHtml(column.name)}</label>
-                    </div>
-                `;
-            });
-
-            container.innerHTML = html;
+            document.getElementById(containerId).innerHTML = columns.map(function(column) {
+                var id = containerId + '_' + column.index;
+                return '<div class="checkbox-item">' +
+                    '<input type="checkbox" id="' + escapeHtml(id) + '" value="' + escapeHtml(column.index) + '">' +
+                    '<label for="' + escapeHtml(id) + '">' + escapeHtml(column.name) + '</label>' +
+                    '</div>';
+            }).join('') || '<div class="no-match">No columns</div>';
         }
 
         // Execute merge
         function executeMerge() {
-            const sourceColumns = getSelectedColumns('sourceColumnsList');
-            const targetColumns = getSelectedColumns('targetColumnsList');
+            if (busy) {
+                return;
+            }
+            var sourceColumns = getSelectedColumns('sourceColumnsList');
+            var targetColumns = getSelectedColumns('targetColumnsList');
 
             if (sourceColumns.length === 0 && targetColumns.length === 0) {
-                showError('Please select at least one column to include in the merge');
+                showMessage('mergeResult', 'Please select at least one column to include in the merge.', 'error');
                 return;
             }
 
-            const mergeConfig = {
-                ...currentConfig,
+            var mergeConfig = Object.assign({}, currentConfig, {
                 includeSourceColumns: sourceColumns,
-                includeTargetColumns: targetColumns
-            };
+                includeTargetColumns: targetColumns,
+                keepUnmatched: document.getElementById('keepUnmatched').checked
+            });
 
-            document.getElementById('mergeResult').innerHTML = '<div class="loading">Executing merge...</div>';
+            setBusy(true);
+            showLoading('mergeResult', 'Executing merge...');
 
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
-                        showSuccess('mergeResult', `${result.message} (${result.mergedRows} rows merged)`);
+                    setBusy(false);
+                    if (result && result.success) {
+                        showMessage('mergeResult', result.message + ' (' + plural(result.mergedRows, 'matched row') +
+                            (result.unmatchedRows ? ', ' + result.unmatchedRows + ' without a match' : '') + ')', 'success');
+                        loadUndo();
                     } else {
-                        showError(result.error);
+                        showMessage('mergeResult', (result && result.error) || 'The merge failed.', 'error');
                     }
                 })
-                .withFailureHandler(showError)
-                .executeMerge(mergeConfig, currentMatches.filter(m => m.accepted));
+                .withFailureHandler(function(error) {
+                    setBusy(false);
+                    showMessage('mergeResult', errorText(error), 'error');
+                })
+                .executeMerge(mergeConfig, currentMatches);
         }
 
         // Get selected columns from checkbox group
         function getSelectedColumns(containerId) {
-            const container = document.getElementById(containerId);
-            const checkboxes = container.querySelectorAll('input[type="checkbox"]:checked');
-            return Array.from(checkboxes).map(cb => parseInt(cb.value));
+            var checkboxes = document.getElementById(containerId).querySelectorAll('input[type="checkbox"]:checked');
+            return Array.from(checkboxes).map(function(checkbox) {
+                return parseInt(checkbox.value, 10);
+            });
         }
 
-        // Utility functions
-        function showSuccess(elementId, message) {
-            const element = document.getElementById(elementId);
-            element.innerHTML = `<div class="success">${escapeHtml(message)}</div>`;
+        // Algorithms
+        var algorithms = [];
+
+        function loadAlgorithms() {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success) {
+                        showMessage('globalMessage', 'Could not load the algorithms.', 'error');
+                        return;
+                    }
+                    algorithms = result.algorithms;
+                    var picker = document.getElementById('fmAlgorithm');
+                    picker.innerHTML = algorithms.map(function(option) {
+                        return '<option value="' + escapeHtml(option.id) + '">' + escapeHtml(option.name) + '</option>';
+                    }).join('');
+                    picker.value = result.defaultAlgorithm;
+                    describeAlgorithm();
+                })
+                .withFailureHandler(function(error) {
+                    showMessage('globalMessage', 'Could not load the algorithms: ' + errorText(error), 'error');
+                })
+                .getMatchAlgorithms();
         }
 
-        function showError(error) {
-            const message = error.message || error.toString();
-            console.error('Error:', error);
-
-            // Find the most recent result container and show error there
-            const resultContainers = ['mergeResult', 'previewResult', 'matchingResult'];
-            for (let containerId of resultContainers) {
-                const container = document.getElementById(containerId);
-                if (container && container.innerHTML.includes('loading')) {
-                    container.innerHTML = `<div class="error">Error: ${escapeHtml(message)}</div>`;
-                    return;
-                }
-            }
-
-            // Fallback to alert
-            alert('Error: ' + message);
-        }
-    </script>
-
-    <script>
-        // Algorithm choice, comparison and undo.
-        // Server values are escaped with the page's escapeHtml helper.
-        var fmAlgorithms = [];
-
-        function fmInit() {
-            google.script.run.withSuccessHandler(fmOnAlgorithms).withFailureHandler(fmOnError).getMatchAlgorithms();
-            fmLoadUndo();
+        function describeAlgorithm() {
+            var chosen = selectedAlgorithm();
+            var option = algorithms.filter(function(item) { return item.id === chosen; })[0];
+            document.getElementById('fmAlgorithmNote').textContent = option ? 'Best for: ' + option.bestFor : '';
         }
 
-        function fmOnAlgorithms(result) {
-            if (!result || !result.success) return;
-            fmAlgorithms = result.algorithms;
-            var picker = document.getElementById('fmAlgorithm');
-            if (!picker) return;
-            var html = '';
-            for (var i = 0; i < fmAlgorithms.length; i++) {
-                html += '<option value="' + escapeHtml(fmAlgorithms[i].id) + '">' + escapeHtml(fmAlgorithms[i].name) + '</option>';
-            }
-            picker.innerHTML = html;
-            picker.value = result.defaultAlgorithm;
-            fmDescribeAlgorithm();
-        }
-
-        function fmDescribeAlgorithm() {
-            var note = document.getElementById('fmAlgorithmNote');
-            var picker = document.getElementById('fmAlgorithm');
-            if (!note || !picker) return;
-            var chosen = picker.value;
-            var text = '';
-            for (var i = 0; i < fmAlgorithms.length; i++) {
-                if (fmAlgorithms[i].id === chosen) text = 'Best for: ' + fmAlgorithms[i].bestFor;
-            }
-            note.innerHTML = escapeHtml(text);
-        }
-
-        function fmSelectedAlgorithm() {
+        function selectedAlgorithm() {
             var picker = document.getElementById('fmAlgorithm');
             return picker && picker.value ? picker.value : 'levenshtein';
         }
 
-        function fmCompare() {
-            var left = document.getElementById('fmSampleLeft').value;
-            var right = document.getElementById('fmSampleRight').value;
-            google.script.run.withSuccessHandler(fmOnCompared).withFailureHandler(fmOnError)
-                .compareAlgorithms({ left: left, right: right });
+        function algorithmName(id) {
+            var option = algorithms.filter(function(item) { return item.id === id; })[0];
+            return option ? option.name : id || '';
         }
 
-        function fmOnCompared(result) {
+        function compareValues() {
             var box = document.getElementById('fmCompareResult');
-            if (!box) return;
-            if (!result || !result.success) {
-                box.innerHTML = '<div class="fm-status fm-bad">' + escapeHtml(result ? result.error : 'Comparison failed.') + '</div>';
+            box.innerHTML = '';
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success) {
+                        showMessage('fmCompareResult', (result && result.error) || 'The comparison failed.', 'error');
+                        return;
+                    }
+                    box.innerHTML = '<div class="fm-note">Compared as: ' + escapeHtml(result.normalisedLeft) + ' / ' + escapeHtml(result.normalisedRight) + '</div>' +
+                        result.scores.map(function(item) {
+                            return '<div class="fm-row"><span>' + escapeHtml(item.name) + '</span><span class="fm-score">' + escapeHtml(item.score) + '%</span></div>';
+                        }).join('');
+                })
+                .withFailureHandler(function(error) {
+                    showMessage('fmCompareResult', errorText(error), 'error');
+                })
+                .compareAlgorithms({
+                    left: document.getElementById('fmSampleLeft').value,
+                    right: document.getElementById('fmSampleRight').value
+                });
+        }
+
+        // Undo
+        function loadUndo() {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    var box = document.getElementById('fmUndoList');
+                    if (!result || !result.success) {
+                        box.innerHTML = '<div class="fm-note">Could not read the undo history.</div>';
+                        return;
+                    }
+                    if (!result.snapshots.length) {
+                        box.innerHTML = '<div class="fm-note">No undo points have been stored yet.</div>';
+                        return;
+                    }
+                    box.innerHTML = result.snapshots.map(function(snapshot) {
+                        return '<div class="fm-row"><span>' + escapeHtml(snapshot.label) + ': ' + escapeHtml(snapshot.sheets.join(', ')) +
+                            '<br>' + escapeHtml(snapshot.createdText || snapshot.created) + '</span>' +
+                            (snapshot.restored ? '<span>undone</span>'
+                                : '<button type="button" class="btn btn-small btn-secondary" onclick="undoOne(this)" data-snapshot="' + escapeHtml(snapshot.id) + '">Undo</button>') +
+                            '</div>';
+                    }).join('');
+                })
+                .withFailureHandler(function(error) {
+                    showMessage('fmUndoStatus', 'Could not read the undo history: ' + errorText(error), 'error');
+                })
+                .getUndoHistory();
+        }
+
+        // Two clicks: the first arms the button (undo deletes a whole sheet).
+        function confirmClick(button, text, action) {
+            if (button.getAttribute('data-armed') === 'true') {
+                button.removeAttribute('data-armed');
+                button.classList.remove('confirm');
+                button.textContent = button.getAttribute('data-original');
+                action();
                 return;
             }
-            var html = '<div class="fm-note">Compared as: ' + escapeHtml(result.normalisedLeft) +
-                ' / ' + escapeHtml(result.normalisedRight) + '</div>';
-            for (var i = 0; i < result.scores.length; i++) {
-                html += '<div class="fm-row"><span>' + escapeHtml(result.scores[i].name) + '</span>' +
-                    '<span class="fm-score">' + escapeHtml(String(result.scores[i].score)) + '%</span></div>';
-            }
-            box.innerHTML = html;
+            button.setAttribute('data-armed', 'true');
+            button.setAttribute('data-original', button.textContent);
+            button.textContent = text;
+            button.classList.add('confirm');
+            setTimeout(function() {
+                if (button.getAttribute('data-armed') === 'true') {
+                    button.removeAttribute('data-armed');
+                    button.classList.remove('confirm');
+                    button.textContent = button.getAttribute('data-original');
+                }
+            }, 6000);
         }
 
-        function fmLoadUndo() {
-            google.script.run.withSuccessHandler(fmOnUndoHistory).withFailureHandler(fmOnError).getUndoHistory();
+        function undoOne(button) {
+            confirmClick(button, 'Click again to delete the sheet', function() {
+                runUndo(function(runner) { runner.undoSnapshot(button.getAttribute('data-snapshot')); });
+            });
         }
 
-        function fmOnUndoHistory(result) {
-            var box = document.getElementById('fmUndoList');
-            if (!box) return;
-            if (!result || !result.success) { box.innerHTML = '<div class="fm-note">Could not read the undo history.</div>'; return; }
-            if (!result.snapshots.length) { box.innerHTML = '<div class="fm-note">No undo points have been stored yet.</div>'; return; }
-            var html = '';
-            for (var i = 0; i < result.snapshots.length; i++) {
-                var snap = result.snapshots[i];
-                html += '<div class="fm-row"><span>' + escapeHtml(snap.label) + ': ' + escapeHtml(snap.sheets.join(', ')) + '</span>' +
-                    (snap.restored ? '<span>done</span>'
-                        : '<button class="btn btn-small btn-secondary" onclick="fmUndoOne(this)" data-snapshot="' + escapeHtml(snap.id) + '">Undo</button>') +
-                    '</div>';
-            }
-            box.innerHTML = html;
+        function undoLast(button) {
+            confirmClick(button, 'Click again to undo', function() {
+                runUndo(function(runner) { runner.undoLastOperation(); });
+            });
         }
 
-        function fmUndoOne(button) {
-            google.script.run.withSuccessHandler(fmOnUndone).withFailureHandler(fmOnError)
-                .undoSnapshot(button.getAttribute('data-snapshot'));
+        // The server asks for confirmation before it forgets the undo points.
+        function clearUndoPoints() {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success) {
+                        showMessage('fmUndoStatus', (result && result.error) || 'The undo points could not be cleared.', 'error');
+                        return;
+                    }
+                    document.getElementById('fmUndoStatus').innerHTML = '<div class="fm-status fm-ok">' + escapeHtml(result.message) + '</div>';
+                    loadUndo();
+                })
+                .withFailureHandler(function(error) {
+                    showMessage('fmUndoStatus', errorText(error), 'error');
+                })
+                .clearUndoHistory();
         }
 
-        function fmUndoLast() {
-            google.script.run.withSuccessHandler(fmOnUndone).withFailureHandler(fmOnError).undoLastOperation();
+        function runUndo(call) {
+            var runner = google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success) {
+                        showMessage('fmUndoStatus', (result && result.error) || 'Undo failed.', 'error');
+                        return;
+                    }
+                    document.getElementById('fmUndoStatus').innerHTML = '<div class="fm-status fm-ok">' + escapeHtml(result.message || 'Restored.') + '</div>';
+                    loadUndo();
+                    loadSheets();
+                })
+                .withFailureHandler(function(error) {
+                    showMessage('fmUndoStatus', errorText(error), 'error');
+                });
+            call(runner);
         }
 
-        function fmOnUndone(result) {
-            var box = document.getElementById('fmUndoStatus');
-            if (!box) return;
-            if (!result || !result.success) {
-                box.innerHTML = '<div class="fm-status fm-bad">' + escapeHtml(result ? (result.error || 'Undo failed.') : 'Undo failed.') + '</div>';
-                return;
-            }
-            box.innerHTML = '<div class="fm-status fm-ok">' + escapeHtml(result.message || 'Restored.') + '</div>';
-            fmLoadUndo();
+        // Utility functions
+        function setBusy(isBusy) {
+            busy = isBusy;
+            document.querySelectorAll('.btn').forEach(function(button) {
+                button.disabled = isBusy;
+            });
         }
 
-        function fmOnError(error) {
-            var box = document.getElementById('fmUndoStatus');
-            if (box) box.innerHTML = '<div class="fm-status fm-bad">' + escapeHtml(error && error.message ? error.message : String(error)) + '</div>';
+        function showLoading(elementId, message) {
+            document.getElementById(elementId).innerHTML = '<div class="loading">' + escapeHtml(message) + '</div>';
         }
 
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', fmInit);
-        } else {
-            fmInit();
+        function showMessage(elementId, message, type) {
+            document.getElementById(elementId).innerHTML = '<div class="' + type + '">' +
+                (type === 'error' ? 'Error: ' : '') + escapeHtml(message) + '</div>';
+        }
+
+        function escapeHtml(value) {
+            return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function(character) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+            });
+        }
+
+        function plural(count, word) {
+            return count + ' ' + word + (count === 1 ? '' : 's');
+        }
+
+        function errorText(error) {
+            var message = error && error.message ? error.message : String(error || 'Unknown error');
+            return message.replace(/^(Exception|Error|ScriptError):\s*/, '');
         }
     </script>
 </body>

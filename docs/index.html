@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FuzzyMerge: Join two lists in Google Sheets even when the values don&#39;t match exactly</title>
+<meta name="description" content="Fuzzy lookup between two columns with four algorithms, scores, manual review, a results report, a merge into a new sheet and undo.">
+<link rel="icon" href="assets/icon-128.png">
+<style>:root{--accent:hsl(40 65% 34%);--bg:#ffffff;--fg:#1d2330;--muted:#5b6475;--card:#f5f7fa;--line:#e3e7ee;--code:#eef1f6}
+@media (prefers-color-scheme:dark){:root{--bg:#11141a;--fg:#e8ebf1;--muted:#a3abba;--card:#1a1f28;--line:#2a313d;--code:#232a35}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+a{color:var(--accent)}@media (prefers-color-scheme:dark){a{color:color-mix(in srgb,var(--accent) 55%,#fff)}}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+header.top{border-bottom:1px solid var(--line)}header.top .wrap{display:flex;align-items:center;gap:12px;height:60px}
+header.top a.home{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font-weight:600}
+header.top nav{margin-left:auto;display:flex;gap:18px;font-size:15px}header.top nav a{color:var(--muted);text-decoration:none}
+.hero{display:grid;grid-template-columns:1fr;gap:28px;padding:48px 0 24px}
+@media(min-width:820px){.hero{grid-template-columns:1.05fr .95fr;align-items:center}}
+.hero h1{font-size:clamp(30px,5vw,44px);line-height:1.15;margin:12px 0}.hero p.lead{font-size:19px;color:var(--muted);margin:0 0 22px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--fg);background:var(--card)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn[aria-disabled=true]{opacity:.7;cursor:default}
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}.shot img{display:block;width:100%;height:auto}
+section{padding:28px 0;border-top:1px solid var(--line)}section h2{font-size:24px;margin:0 0 14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+ol.steps{padding-left:22px}ol.steps li{margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
+code{background:var(--code);padding:2px 6px;border-radius:6px;font-size:.85em;overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding:26px 0 40px}
+.legal h1{font-size:34px;margin:36px 0 6px}.legal h2{font-size:21px;margin-top:30px}.legal p.meta{color:var(--muted)}
+.cat{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));padding:8px 0 40px}
+.cat a.item{display:flex;gap:14px;align-items:flex-start;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);text-decoration:none}
+.cat a.item:hover{border-color:var(--accent)}.cat .item p{margin:4px 0 0;color:var(--muted);font-size:14px;line-height:1.45}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--code);color:var(--muted)}</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<a class="home" href="./"><img src="assets/icon-128.png" width="32" height="32" alt="">FuzzyMerge</a>
+<nav><a href="./#features">Features</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/Primus-Izzy/FuzzyMerge">GitHub</a></nav>
+</div></header>
+<main class="wrap">
+<div class="hero">
+  <div>
+    <img src="assets/icon-128.png" width="72" height="72" alt="">
+    <h1>FuzzyMerge</h1>
+    <p class="lead">Join two lists in Google Sheets even when the values don&#39;t match exactly</p>
+    <div class="btns"><span class="btn primary" aria-disabled="true">Google Workspace Marketplace: coming soon</span><a class="btn" href="https://github.com/Primus-Izzy/FuzzyMerge">View source on GitHub</a></div>
+  </div>
+  <div class="shot"><img src="assets/screenshot-1.png" width="1280" height="800" alt="FuzzyMerge sidebar in a spreadsheet"></div>
+</div>
+<section><p>FuzzyMerge joins two lists whose key values are similar but not identical, such as customer names typed differently in an order list and a customer list. Choose a source column and a target column, an algorithm and a similarity threshold, and FuzzyMerge finds the best match for every source value.</p><p>Four algorithms are offered because one metric does not suit names, addresses and codes equally: Levenshtein edit distance for typos in SKUs and reference codes, Jaro-Winkler for people and business names, Token set for addresses and long names with varying word order, and Token sort for reordered words such as &quot;Smith, John&quot; and &quot;John Smith&quot;. A box scores two values you type with every algorithm. Case, accents, punctuation and extra spaces are always ignored, and every row of both lists is compared.</p><p>Review the suggestions before using them: for each value you see the best match and up to two alternatives, and you can pick another one or reject the suggestion. Create a color-coded results sheet with the match, rows, score and status of every value.</p><p>Merge the two lists into a new sheet with the columns you choose from each side, optionally keeping the rows that have no match. Numbers and dates keep their types, codes such as 00123 stay text, and FuzzyMerge refuses to merge if the sheets changed after matching. Every sheet FuzzyMerge creates can be undone. Everything runs inside your Google account.</p></section>
+<section id="features"><h2>Features</h2><div class="grid"><div class="card">Fuzzy lookup of every value in a source column against a target column</div><div class="card">Four algorithms: Levenshtein, Jaro-Winkler, Token set and Token sort, each with a note on what it suits</div><div class="card">A comparison box that scores two values you type with every algorithm</div><div class="card">Ignores case, accents, punctuation and extra spaces</div><div class="card">Similarity scores from 0 to 100% with an adjustable threshold</div><div class="card">Manual review: pick another candidate or reject any suggestion</div><div class="card">Color-coded results sheet with a summary naming the threshold and algorithm</div><div class="card">Merge of the chosen columns into a new sheet, optionally keeping unmatched rows</div><div class="card">Undo for every results or merged sheet that FuzzyMerge creates</div><div class="card">Compares every row, with clear messages for very large lists</div></div></section>
+<section id="how"><h2>How to use</h2><ol class="steps"><li>Put each list on a sheet with headers in row 1.</li><li>Open Extensions &gt; FuzzyMerge &gt; Open FuzzyMerge.</li><li>Choose the source sheet and column, then the target sheet and column.</li><li>Choose the algorithm, set the similarity threshold and click Find Matches. Optionally score two values with every algorithm first.</li><li>Review the matches and change or reject any suggestion.</li><li>Click Create Results Sheet, or Setup Merge, pick the columns and click Execute Merge.</li><li>Use the Undo list at the bottom of the sidebar to delete a sheet FuzzyMerge created.</li></ol></section>
+<section id="install"><h2>Install</h2>
+<p>FuzzyMerge is being reviewed for the Google Workspace Marketplace. Until then you can install it from source: the <a href="https://github.com/Primus-Izzy/FuzzyMerge#install">README</a> explains how, with or without developer tools.</p></section>
+<section id="permissions"><h2>Permissions</h2>
+<table><thead><tr><th>Google shows</th><th>Why FuzzyMerge needs it</th></tr></thead><tbody>
+<tr><td>Display and run third-party web content in prompts and sidebars inside Google applications<br><code>https:/<wbr>/<wbr>www.<wbr>googleapis.<wbr>com/<wbr>auth/<wbr>script.<wbr>container.<wbr>ui</code></td><td>Shows the FuzzyMerge menu, sidebar and help dialog inside Google Sheets.</td></tr>
+<tr><td>View and manage the spreadsheet you use the add-on in<br><code>https:/<wbr>/<wbr>www.<wbr>googleapis.<wbr>com/<wbr>auth/<wbr>spreadsheets.<wbr>currentonly</code></td><td>Reads the columns you choose in the spreadsheet the add-on is used in and creates the results and merged-data sheets, and a hidden undo sheet, there. No other files are accessed.</td></tr>
+</tbody></table>
+<p>Read the <a href="privacy.html">privacy policy</a> for what happens to your data.</p></section>
+<section id="support"><h2>Support</h2><p>Questions, bugs and feature requests: <a href="https://github.com/Primus-Izzy/FuzzyMerge/issues">open an issue on GitHub</a>. Contributions are welcome.</p></section>
+</main>
+<footer><div class="wrap">
+FuzzyMerge is open source under the MIT License. Not affiliated with or endorsed by Google. Google Sheets and Google Workspace are trademarks of Google LLC.
+<br><a href="https://primus-izzy.github.io/">All add-ons</a> · <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/Primus-Izzy/FuzzyMerge/issues">Support</a>
+</div></footer>
+</body>
+</html>

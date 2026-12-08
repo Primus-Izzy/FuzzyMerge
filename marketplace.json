@@ -1,0 +1,68 @@
+{
+  "name": "FuzzyMerge",
+  "tagline": "Join two lists in Google Sheets even when the values don't match exactly",
+  "shortDescription": "Fuzzy lookup between two columns with four algorithms, scores, manual review, a results report, a merge into a new sheet and undo.",
+  "description": "FuzzyMerge joins two lists whose key values are similar but not identical, such as customer names typed differently in an order list and a customer list. Choose a source column and a target column, an algorithm and a similarity threshold, and FuzzyMerge finds the best match for every source value.\n\nFour algorithms are offered because one metric does not suit names, addresses and codes equally: Levenshtein edit distance for typos in SKUs and reference codes, Jaro-Winkler for people and business names, Token set for addresses and long names with varying word order, and Token sort for reordered words such as \"Smith, John\" and \"John Smith\". A box scores two values you type with every algorithm. Case, accents, punctuation and extra spaces are always ignored, and every row of both lists is compared.\n\nReview the suggestions before using them: for each value you see the best match and up to two alternatives, and you can pick another one or reject the suggestion. Create a color-coded results sheet with the match, rows, score and status of every value.\n\nMerge the two lists into a new sheet with the columns you choose from each side, optionally keeping the rows that have no match. Numbers and dates keep their types, codes such as 00123 stay text, and FuzzyMerge refuses to merge if the sheets changed after matching. Every sheet FuzzyMerge creates can be undone. Everything runs inside your Google account.",
+  "category": "Utilities",
+  "features": [
+    "Fuzzy lookup of every value in a source column against a target column",
+    "Four algorithms: Levenshtein, Jaro-Winkler, Token set and Token sort, each with a note on what it suits",
+    "A comparison box that scores two values you type with every algorithm",
+    "Ignores case, accents, punctuation and extra spaces",
+    "Similarity scores from 0 to 100% with an adjustable threshold",
+    "Manual review: pick another candidate or reject any suggestion",
+    "Color-coded results sheet with a summary naming the threshold and algorithm",
+    "Merge of the chosen columns into a new sheet, optionally keeping unmatched rows",
+    "Undo for every results or merged sheet that FuzzyMerge creates",
+    "Compares every row, with clear messages for very large lists"
+  ],
+  "howToUse": [
+    "Put each list on a sheet with headers in row 1.",
+    "Open Extensions > FuzzyMerge > Open FuzzyMerge.",
+    "Choose the source sheet and column, then the target sheet and column.",
+    "Choose the algorithm, set the similarity threshold and click Find Matches. Optionally score two values with every algorithm first.",
+    "Review the matches and change or reject any suggestion.",
+    "Click Create Results Sheet, or Setup Merge, pick the columns and click Execute Merge.",
+    "Use the Undo list at the bottom of the sidebar to delete a sheet FuzzyMerge created."
+  ],
+  "scopes": [
+    {
+      "scope": "https://www.googleapis.com/auth/script.container.ui",
+      "why": "Shows the FuzzyMerge menu, sidebar and help dialog inside Google Sheets."
+    },
+    {
+      "scope": "https://www.googleapis.com/auth/spreadsheets.currentonly",
+      "why": "Reads the columns you choose in the spreadsheet the add-on is used in and creates the results and merged-data sheets, and a hidden undo sheet, there. No other files are accessed."
+    }
+  ],
+  "dataUse": [
+    "FuzzyMerge reads the header row and the columns you choose in the spreadsheet where you use it.",
+    "It writes only new sheets in that spreadsheet: the results sheet and the merged-data sheet.",
+    "The names of the sheets it creates are kept in a hidden sheet named __FuzzyMerge_Undo in the same spreadsheet so they can be undone; Clear undo points empties it.",
+    "It stores no settings or other data.",
+    "No data leaves Google. The add-on makes no external network calls and collects no analytics."
+  ],
+  "externalServices": [],
+  "keywords": [
+    "fuzzy match",
+    "fuzzy lookup",
+    "merge",
+    "join",
+    "vlookup",
+    "deduplicate",
+    "data matching",
+    "levenshtein",
+    "jaro-winkler",
+    "similarity",
+    "google sheets"
+  ],
+  "screenshot": {
+    "open": "openSidebar",
+    "sheet": "FuzzyMerge_Data_example",
+    "setup": [
+      {
+        "eval": "(function () { var ss = SpreadsheetApp.getActive(); ss.rename('Customer lists (example)'); var orders = ss.getSheets()[0]; orders.clear(); orders.setName('Orders'); orders.getRange(1, 1, 6, 2).setValues([['Client', 'Amount'], ['Jon Smith', 120], ['Smith, John', 80], ['Acme Corp.', 45], ['Adeola Okonkwo', 60], ['Zenith Traders', 30]]); ss.insertSheet('Customers').getRange(1, 1, 5, 3).setValues([['Name', 'City', 'Since'], ['John Smith', 'Rome', '2020'], ['Acme Corporation', 'Lyon', '2019'], ['Okonkwo Adeola', 'Lagos', '2021'], ['Globex Ltd', 'Leeds', '2018']]); var config = { sourceSheet: 'Orders', sourceColumn: 0, targetSheet: 'Customers', targetColumn: 0, threshold: 50, algorithm: 'tokenSort' }; var found = performFuzzyMatch(config); var merged = executeMerge(Object.assign({ includeSourceColumns: [0, 1], includeTargetColumns: [0, 1], keepUnmatched: true }, config), found.matches); ss.getSheetByName(merged.sheetName).setName('FuzzyMerge_Data_example'); createResultsSheet(found.matches, config); })()"
+      }
+    ]
+  }
+}
