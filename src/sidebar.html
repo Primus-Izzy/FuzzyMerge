@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 16px;
+            background-color: #f8f9fa;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .header h2 {
+            color: #1976d2;
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .step {
+            background: white;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .step-title {
+            font-weight: bold;
+            color: #1976d2;
+            margin-bottom: 12px;
+            font-size: 16px;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 4px;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .form-group select, .form-group input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+            box-sizing: border-box;
+        }
+
+        .btn {
+            background: #1976d2;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 4px 2px;
+            width: 100%;
+        }
+
+        .btn:hover {
+            background: #1565c0;
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: #757575;
+        }
+
+        .btn-secondary:hover {
+            background: #616161;
+        }
+
+        .btn-small {
+            width: auto;
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .preview-container {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: white;
+        }
+
+        .match-item {
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+            font-size: 12px;
+        }
+
+        .match-item:last-child {
+            border-bottom: none;
+        }
+
+        .match-high {
+            background-color: #d4edda;
+        }
+
+        .match-medium {
+            background-color: #fff3cd;
+        }
+
+        .match-low {
+            background-color: #f8d7da;
+        }
+
+        .match-score {
+            font-weight: bold;
+            float: right;
+        }
+
+        .match-values {
+            margin-bottom: 4px;
+        }
+
+        .source-value {
+            color: #1976d2;
+        }
+
+        .target-value {
+            color: #2e7d32;
+        }
+
+        .no-match {
+            color: #d32f2f;
+            font-style: italic;
+        }
+
+        .summary {
+            background: #f5f5f5;
+            padding: 8px;
+            border-radius: 4px;
+            margin-bottom: 12px;
+            font-size: 13px;
+        }
+
+        .checkbox-group {
+            max-height: 120px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 8px;
+            background: white;
+        }
+
+        .checkbox-item {
+            margin-bottom: 4px;
+        }
+
+        .checkbox-item input {
+            margin-right: 6px;
+        }
+
+        .checkbox-item label {
+            font-weight: normal !important;
+            margin-bottom: 0 !important;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+
+        .success {
+            color: #2e7d32;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        .error {
+            color: #d32f2f;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        .threshold-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .threshold-container input[type="range"] {
+            flex: 1;
+        }
+
+        .threshold-value {
+            font-weight: bold;
+            color: #1976d2;
+            min-width: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>🔗 FuzzyMerge</h2>
+        <p style="margin: 8px 0 0 0; font-size: 13px; color: #666;">
+            Join datasets with similar but not exact matches
+        </p>
+    </div>
+
+    <!-- Step 1: Select Data Sources -->
+    <div class="step">
+        <div class="step-title">Step 1: Select Data Sources</div>
+
+        <div class="form-group">
+            <label>Source Sheet:</label>
+            <select id="sourceSheet" onchange="loadColumns('source')">
+                <option value="">Select source sheet...</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Source Column to Match:</label>
+            <select id="sourceColumn">
+                <option value="">Select column...</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Target Sheet:</label>
+            <select id="targetSheet" onchange="loadColumns('target')">
+                <option value="">Select target sheet...</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Target Column to Match:</label>
+            <select id="targetColumn">
+                <option value="">Select column...</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Step 2: Configure Matching -->
+    <div class="step">
+        <div class="step-title">Step 2: Configure Matching</div>
+
+        <div class="form-group">
+            <label>Similarity Threshold:</label>
+            <div class="threshold-container">
+                <input type="range" id="threshold" min="0" max="100" value="70"
+                       oninput="updateThresholdValue()">
+                <span class="threshold-value" id="thresholdValue">70%</span>
+            </div>
+            <small style="color: #666;">Higher values require closer matches</small>
+        </div>
+
+        <button class="btn" onclick="performMatching()">Find Matches</button>
+        <div id="matchingResult"></div>
+    </div>
+
+    <!-- Step 3: Preview Results -->
+    <div class="step" id="previewStep" style="display: none;">
+        <div class="step-title">Step 3: Preview Results</div>
+
+        <div id="matchingSummary"></div>
+
+        <div class="preview-container" id="previewContainer">
+            <!-- Match results will be displayed here -->
+        </div>
+
+        <div style="margin-top: 12px;">
+            <button class="btn btn-small" onclick="createResultsSheet()">Create Results Sheet</button>
+            <button class="btn btn-small btn-secondary" onclick="showMergeOptions()">Setup Merge</button>
+        </div>
+        <div id="previewResult"></div>
+    </div>
+
+    <!-- Step 4: Merge Data (Hidden by default) -->
+    <div class="step" id="mergeStep" style="display: none;">
+        <div class="step-title">Step 4: Merge Data</div>
+
+        <div class="form-group">
+            <label>Include Source Columns:</label>
+            <div class="checkbox-group" id="sourceColumnsList">
+                <!-- Source columns will be populated here -->
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Include Target Columns:</label>
+            <div class="checkbox-group" id="targetColumnsList">
+                <!-- Target columns will be populated here -->
+            </div>
+        </div>
+
+        <button class="btn" onclick="executeMerge()">Execute Merge</button>
+        <div id="mergeResult"></div>
+    </div>
+
+    <script>
+        let currentMatches = [];
+        let currentConfig = {};
+
+        // Initialize the sidebar
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSheets();
+        });
+
+        // Load all sheets in the spreadsheet
+        function loadSheets() {
+            google.script.run
+                .withSuccessHandler(function(sheets) {
+                    const sourceSelect = document.getElementById('sourceSheet');
+                    const targetSelect = document.getElementById('targetSheet');
+
+                    // Clear existing options
+                    sourceSelect.innerHTML = '<option value="">Select source sheet...</option>';
+                    targetSelect.innerHTML = '<option value="">Select target sheet...</option>';
+
+                    sheets.forEach(sheet => {
+                        const option1 = new Option(sheet.name, sheet.name);
+                        const option2 = new Option(sheet.name, sheet.name);
+                        sourceSelect.add(option1);
+                        targetSelect.add(option2);
+                    });
+                })
+                .withFailureHandler(showError)
+                .getSheets();
+        }
+
+        // Load columns for a specific sheet
+        function loadColumns(type) {
+            const sheetSelectId = type + 'Sheet';
+            const columnSelectId = type + 'Column';
+            const sheetName = document.getElementById(sheetSelectId).value;
+
+            if (!sheetName) {
+                document.getElementById(columnSelectId).innerHTML = '<option value="">Select column...</option>';
+                return;
+            }
+
+            google.script.run
+                .withSuccessHandler(function(columns) {
+                    const columnSelect = document.getElementById(columnSelectId);
+                    columnSelect.innerHTML = '<option value="">Select column...</option>';
+
+                    columns.forEach(column => {
+                        const option = new Option(column.name, column.index);
+                        columnSelect.add(option);
+                    });
+                })
+                .withFailureHandler(showError)
+                .getColumnHeaders(sheetName);
+        }
+
+        // Update threshold value display
+        function updateThresholdValue() {
+            const threshold = document.getElementById('threshold').value;
+            document.getElementById('thresholdValue').textContent = threshold + '%';
+        }
+
+        // Perform fuzzy matching
+        function performMatching() {
+            const config = {
+                sourceSheet: document.getElementById('sourceSheet').value,
+                sourceColumn: parseInt(document.getElementById('sourceColumn').value),
+                targetSheet: document.getElementById('targetSheet').value,
+                targetColumn: parseInt(document.getElementById('targetColumn').value),
+                threshold: parseInt(document.getElementById('threshold').value)
+            };
+
+            // Validate inputs
+            if (!config.sourceSheet || isNaN(config.sourceColumn) ||
+                !config.targetSheet || isNaN(config.targetColumn)) {
+                showError('Please select all required fields');
+                return;
+            }
+
+            currentConfig = config;
+
+            document.getElementById('matchingResult').innerHTML = '<div class="loading">Finding matches...</div>';
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        currentMatches = result.matches;
+                        displayMatches(result);
+                        document.getElementById('previewStep').style.display = 'block';
+                        showSuccess('matchingResult', 'Matching completed!');
+                    } else {
+                        showError(result.error);
+                    }
+                })
+                .withFailureHandler(showError)
+                .performFuzzyMatch(config);
+        }
+
+        // Display match results in preview
+        function displayMatches(result) {
+            const summary = document.getElementById('matchingSummary');
+            const container = document.getElementById('previewContainer');
+
+            // Display summary
+            summary.innerHTML = `
+                <div class="summary">
+                    <strong>Matching Summary:</strong><br>
+                    Total source rows: ${result.totalSourceRows}<br>
+                    Matched rows: ${result.matchedRows}<br>
+                    Unmatched rows: ${result.totalSourceRows - result.matchedRows}<br>
+                    Match rate: ${Math.round((result.matchedRows / result.totalSourceRows) * 100)}%
+                </div>
+            `;
+
+            // Display matches
+            let html = '';
+            result.matches.slice(0, 50).forEach(match => { // Show first 50 matches
+                let matchClass = 'match-low';
+                if (match.accepted) {
+                    if (match.score >= 90) matchClass = 'match-high';
+                    else if (match.score >= 70) matchClass = 'match-medium';
+                }
+
+                html += `
+                    <div class="match-item ${matchClass}">
+                        <div class="match-values">
+                            <span class="source-value">${match.sourceValue}</span>
+                            ${match.accepted ?
+                                ` ↔ <span class="target-value">${match.targetValue}</span>` :
+                                ' ↔ <span class="no-match">No match found</span>'
+                            }
+                        </div>
+                        <span class="match-score">${match.score}%</span>
+                    </div>
+                `;
+            });
+
+            if (result.matches.length > 50) {
+                html += `<div class="match-item">... and ${result.matches.length - 50} more matches</div>`;
+            }
+
+            container.innerHTML = html;
+        }
+
+        // Create results sheet
+        function createResultsSheet() {
+            if (!currentMatches.length) {
+                showError('No matches to create results for');
+                return;
+            }
+
+            document.getElementById('previewResult').innerHTML = '<div class="loading">Creating results sheet...</div>';
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        showSuccess('previewResult', result.message);
+                    } else {
+                        showError(result.error);
+                    }
+                })
+                .withFailureHandler(showError)
+                .createResultsSheet(currentMatches, currentConfig);
+        }
+
+        // Show merge options
+        function showMergeOptions() {
+            if (!currentMatches.length) {
+                showError('No matches to merge');
+                return;
+            }
+
+            document.getElementById('mergeStep').style.display = 'block';
+            loadMergeColumns();
+        }
+
+        // Load columns for merge options
+        function loadMergeColumns() {
+            const sourceSheet = currentConfig.sourceSheet;
+            const targetSheet = currentConfig.targetSheet;
+
+            // Load source columns
+            google.script.run
+                .withSuccessHandler(function(columns) {
+                    displayColumnCheckboxes('sourceColumnsList', columns);
+                })
+                .withFailureHandler(showError)
+                .getColumnHeaders(sourceSheet);
+
+            // Load target columns
+            google.script.run
+                .withSuccessHandler(function(columns) {
+                    displayColumnCheckboxes('targetColumnsList', columns);
+                })
+                .withFailureHandler(showError)
+                .getColumnHeaders(targetSheet);
+        }
+
+        // Display column checkboxes
+        function displayColumnCheckboxes(containerId, columns) {
+            const container = document.getElementById(containerId);
+            let html = '';
+
+            columns.forEach(column => {
+                html += `
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="${containerId}_${column.index}" value="${column.index}">
+                        <label for="${containerId}_${column.index}">${column.name}</label>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        // Execute merge
+        function executeMerge() {
+            const sourceColumns = getSelectedColumns('sourceColumnsList');
+            const targetColumns = getSelectedColumns('targetColumnsList');
+
+            if (sourceColumns.length === 0 && targetColumns.length === 0) {
+                showError('Please select at least one column to include in the merge');
+                return;
+            }
+
+            const mergeConfig = {
+                ...currentConfig,
+                includeSourceColumns: sourceColumns,
+                includeTargetColumns: targetColumns
+            };
+
+            document.getElementById('mergeResult').innerHTML = '<div class="loading">Executing merge...</div>';
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        showSuccess('mergeResult', `${result.message} (${result.mergedRows} rows merged)`);
+                    } else {
+                        showError(result.error);
+                    }
+                })
+                .withFailureHandler(showError)
+                .executeMerge(mergeConfig, currentMatches.filter(m => m.accepted));
+        }
+
+        // Get selected columns from checkbox group
+        function getSelectedColumns(containerId) {
+            const container = document.getElementById(containerId);
+            const checkboxes = container.querySelectorAll('input[type="checkbox"]:checked');
+            return Array.from(checkboxes).map(cb => parseInt(cb.value));
+        }
+
+        // Utility functions
+        function showSuccess(elementId, message) {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<div class="success">${message}</div>`;
+        }
+
+        function showError(error) {
+            const message = error.message || error.toString();
+            console.error('Error:', error);
+
+            // Find the most recent result container and show error there
+            const resultContainers = ['mergeResult', 'previewResult', 'matchingResult'];
+            for (let containerId of resultContainers) {
+                const container = document.getElementById(containerId);
+                if (container && container.innerHTML.includes('loading')) {
+                    container.innerHTML = `<div class="error">Error: ${message}</div>`;
+                    return;
+                }
+            }
+
+            // Fallback to alert
+            alert('Error: ' + message);
+        }
+    </script>
+</body>
+</html>
